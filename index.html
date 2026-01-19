@@ -1,0 +1,178 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+  <meta charset="UTF-8" />
+  <title>Controle.Simples 1.0 • Dashboard Financeiro</title>
+  <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+  <style>
+    body { font-family: Arial, sans-serif; background:#f4f6f8; padding:20px; }
+    h1, h2 { text-align:center; }
+    .container { max-width:1200px; margin:auto; }
+    .page { display:none; }
+    .active { display:block; }
+    .card { background:#fff; padding:20px; border-radius:12px; box-shadow:0 2px 6px rgba(0,0,0,0.1); margin-bottom:20px; }
+    .center { text-align:center; }
+    .btn { padding:12px 25px; border:none; border-radius:10px; cursor:pointer; background:#2c7be5; color:#fff; font-size:16px; }
+    .nav { display:flex; gap:10px; justify-content:center; margin-bottom:30px; }
+    .nav button { padding:10px 20px; border:none; border-radius:8px; cursor:pointer; }
+    .cards { display:grid; grid-template-columns:repeat(4,1fr); gap:20px; }
+    .danger { color:#c0392b; font-weight:bold; }
+    .safe { color:#27ae60; font-weight:bold; }
+    table { width:100%; border-collapse:collapse; background:#fff; margin-top:20px; }
+    th, td { padding:10px; border-bottom:1px solid #ddd; }
+    input, select { padding:8px; margin:5px 0; }
+    canvas { background:#fff; padding:15px; border-radius:10px; margin-top:30px; }
+  </style>
+</head>
+<body>
+<div class="container">
+
+  <!-- PÁGINA DE ENTRADA -->
+  <div id="entrada" class="page active">
+    <div class="card center">
+      <h1>💰 Controle.Simples 1.0</h1>
+      <h3 id="dataAtual"></h3>
+      <p>Organize seu dinheiro, acompanhe suas metas e tenha clareza do seu mês.</p>
+      <button class="btn" onclick="entrarMes()">Entrar no controle do mês</button>
+    </div>
+  </div>
+
+  <!-- DASHBOARD -->
+  <div id="dashboard" class="page">
+    <div class="nav">
+      <button onclick="voltarInicio()">🏠 Início</button>
+      <button onclick="showPage('mensal')">📊 Financeiro Mensal</button>
+      <button onclick="showPage('metas')">🎯 Metas</button>
+      <button onclick="showPage('historico')">📅 Histórico</button>
+    </div>
+
+    <!-- FINANCEIRO MENSAL -->
+    <div id="mensal" class="page active">
+      <div class="cards">
+        <div class="card"><h4>Salário</h4><input type="number" id="salario" value="1700" onchange="atualizar()"></div>
+        <div class="card"><h4>Limite de Gastos</h4><input type="number" id="limite" value="1400" onchange="atualizar()"></div>
+        <div class="card"><h4>Total Despesas</h4><p id="total">R$ 0,00</p></div>
+        <div class="card"><h4>Situação</h4><p id="situacao"></p></div>
+      </div>
+
+      <h3>Adicionar Despesa</h3>
+      <input id="nome" placeholder="Nome">
+      <input id="valor" type="number" placeholder="Valor">
+      <select id="tipo"><option>Fixa</option><option>Variável</option></select>
+      <input type="color" id="cor">
+      <button class="btn" onclick="addDespesa()">Adicionar</button>
+
+      <table>
+        <thead><tr><th>Despesa</th><th>Tipo</th><th>Valor</th><th>Ações</th></tr></thead>
+        <tbody id="lista"></tbody>
+      </table>
+
+      <canvas id="grafico"></canvas>
+    </div>
+
+    <!-- METAS -->
+    <div id="metas" class="page">
+      <div class="card">
+        <h3>Meta de Economia Mensal</h3>
+        <input type="number" id="meta" placeholder="Meta do mês" onchange="atualizar()">
+        <h4>Valor Guardado</h4>
+        <input type="number" id="deposito" placeholder="Adicionar valor">
+        <button class="btn" onclick="guardar()">Guardar</button>
+        <p id="statusMeta"></p>
+      </div>
+    </div>
+
+    <!-- HISTÓRICO -->
+    <div id="historico" class="page">
+      <div class="card">
+        <h3>Histórico Mensal</h3>
+        <ul id="listaHistorico"></ul>
+      </div>
+    </div>
+  </div>
+</div>
+
+<script>
+let despesas = [];
+let guardado = 0;
+
+const totalEl = document.getElementById('total');
+const situacao = document.getElementById('situacao');
+const lista = document.getElementById('lista');
+const statusMeta = document.getElementById('statusMeta');
+
+const ctx = document.getElementById('grafico').getContext('2d');
+const chart = new Chart(ctx, { type:'pie', data:{ labels:[], datasets:[{ data:[], backgroundColor:[] }] }});
+
+const hoje = new Date();
+document.getElementById('dataAtual').innerText = hoje.toLocaleString('pt-BR',{month:'long',year:'numeric'});
+
+function salvarDados(){
+  const dados = {
+    salario: salario.value,
+    limite: limite.value,
+    meta: document.getElementById('meta').value,
+    despesas,
+    guardado
+  };
+  localStorage.setItem('controle_simples', JSON.stringify(dados));
+}
+
+function carregarDados(){
+  const dados = JSON.parse(localStorage.getItem('controle_simples'));
+  if(!dados) return;
+  salario.value = dados.salario || '';
+  limite.value = dados.limite || '';
+  document.getElementById('meta').value = dados.meta || '';
+  despesas = dados.despesas || [];
+  guardado = dados.guardado || 0;
+  atualizar();
+}
+
+function entrarMes(){
+  document.getElementById('entrada').classList.remove('active');
+  document.getElementById('dashboard').classList.add('active');
+  showOnly('mensal');
+}
+
+function voltarInicio(){
+  document.getElementById('dashboard').classList.remove('active');
+  document.getElementById('entrada').classList.add('active');
+}
+
+function showOnly(id){
+  document.querySelectorAll('#dashboard .page').forEach(p=>p.classList.remove('active'));
+  document.getElementById(id).classList.add('active');
+}
+function showPage(p){ showOnly(p); }
+
+function addDespesa(){
+  const n=nome.value, v=+valor.value, t=tipo.value, c=cor.value;
+  if(!n||!v) return alert('Preencha os campos');
+  despesas.push({n,v,t,c}); nome.value=''; valor.value=''; atualizar(); salvarDados();
+}
+
+function editar(i){ const d=despesas[i]; nome.value=d.n; valor.value=d.v; tipo.value=d.t; cor.value=d.c; despesas.splice(i,1); atualizar(); salvarDados(); }
+function remover(i){ despesas.splice(i,1); atualizar(); salvarDados(); }
+
+function guardar(){ const v=+deposito.value; if(v>0){ guardado+=v; deposito.value=''; atualizar(); salvarDados(); } }
+
+function atualizar(){
+  const sal=+salario.value, lim=+limite.value, meta=+document.getElementById('meta').value||0;
+  let total=0; lista.innerHTML='';
+  despesas.forEach((d,i)=>{ total+=d.v; lista.innerHTML+=`<tr><td>${d.n}</td><td>${d.t}</td><td>R$ ${d.v.toFixed(2)}</td><td><button onclick=\"editar(${i})\">Editar</button> <button onclick=\"remover(${i})\">Excluir</button></td></tr>`; });
+  totalEl.innerText = `R$ ${total.toFixed(2)}`;
+  situacao.innerHTML = total>lim ? '<span class="danger">Limite ultrapassado</span>' : '<span class="safe">Dentro do limite</span>';
+  statusMeta.innerText = meta>0 ? `Guardado: R$ ${guardado.toFixed(2)} / Meta: R$ ${meta}` : '';
+  chart.data.labels=despesas.map(d=>d.n);
+  chart.data.datasets[0].data=despesas.map(d=>d.v);
+  chart.data.datasets[0].backgroundColor=despesas.map(d=>d.c);
+  chart.update();
+  salvarDados();
+}
+
+window.onload = carregarDados;
+</script>
+</body>
+</html>
+
